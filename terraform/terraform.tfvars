@@ -57,6 +57,6 @@ organization_id               = null
 
 # Observability & Workloads
 enable_vpc_flow_logs      = true
-flow_logs_retention_days  = 30
+flow_logs_retention_days  = 365
 enable_workload_instances = true
 workload_instance_type    = "t3.micro"

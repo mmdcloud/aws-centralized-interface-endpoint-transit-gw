@@ -1,5 +1,5 @@
 resource "aws_route53profiles_profile" "this" {
-  name = var.name
+  name = trimsuffix(substr(var.name, 0, 64), "-")
 
   tags = merge(
     {
@@ -13,7 +13,7 @@ resource "aws_route53profiles_profile" "this" {
 resource "aws_route53profiles_resource_association" "phz" {
   for_each = var.hosted_zone_arns
 
-  name         = "${var.name}-${each.key}-phz"
+  name         = trimsuffix(substr("${var.name}-${each.key}-phz", 0, 64), "-")
   profile_id   = aws_route53profiles_profile.this.id
   resource_arn = each.value
 }
@@ -22,7 +22,7 @@ resource "aws_route53profiles_resource_association" "phz" {
 resource "aws_route53profiles_association" "consumer_vpcs" {
   for_each = var.consumer_vpc_ids
 
-  name        = "${var.name}-${each.key}"
+  name        = trimsuffix(substr("${var.name}-${each.key}", 0, 64), "-")
   profile_id  = aws_route53profiles_profile.this.id
   resource_id = each.value
 

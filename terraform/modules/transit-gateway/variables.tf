@@ -17,7 +17,7 @@ variable "amazon_side_asn" {
 
 variable "auto_accept_shared_attachments" {
   type        = string
-  default     = "enable"
+  default     = "disable"
   description = "Whether resource attachment requests from RAM-shared accounts are automatically accepted (enable/disable)"
 }
 

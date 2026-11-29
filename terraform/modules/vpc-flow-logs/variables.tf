@@ -16,7 +16,7 @@ variable "traffic_type" {
 
 variable "retention_in_days" {
   type        = number
-  default     = 30
+  default     = 365
   description = "CloudWatch Log Group retention in days"
 }
 

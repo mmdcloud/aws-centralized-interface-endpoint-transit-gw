@@ -7,6 +7,63 @@ data "aws_ssm_parameter" "al2023_ami" {
   name  = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
 }
 
+data "aws_iam_policy_document" "sqs_endpoint" {
+  statement {
+    sid       = "AllowAuthorizedSQSOperations"
+    effect    = "Allow"
+    resources = ["*"]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["*"]
+    }
+
+    actions = [
+      "sqs:SendMessage",
+      "sqs:SendMessageBatch",
+      "sqs:ReceiveMessage",
+      "sqs:DeleteMessage",
+      "sqs:DeleteMessageBatch",
+      "sqs:ChangeMessageVisibility",
+      "sqs:GetQueueAttributes",
+      "sqs:GetQueueUrl",
+      "sqs:ListQueues",
+    ]
+
+    condition {
+      test     = "StringEquals"
+      variable = var.organization_id != null ? "aws:PrincipalOrgID" : "aws:PrincipalAccount"
+      values   = var.organization_id != null ? [var.organization_id] : local.allowed_account_ids
+    }
+  }
+}
+
+data "aws_iam_policy_document" "secretsmanager_endpoint" {
+  statement {
+    sid       = "AllowAuthorizedSecretsManagerReads"
+    effect    = "Allow"
+    resources = ["*"]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["*"]
+    }
+
+    actions = [
+      "secretsmanager:GetSecretValue",
+      "secretsmanager:DescribeSecret",
+      "secretsmanager:ListSecrets",
+      "secretsmanager:GetRandomPassword",
+    ]
+
+    condition {
+      test     = "StringEquals"
+      variable = var.organization_id != null ? "aws:PrincipalOrgID" : "aws:PrincipalAccount"
+      values   = var.organization_id != null ? [var.organization_id] : local.allowed_account_ids
+    }
+  }
+}
+
 locals {
   name_prefix = "${var.project_name}-${var.environment}"
 
@@ -19,58 +76,9 @@ locals {
   allowed_account_ids = distinct(concat([data.aws_caller_identity.current.account_id], local.ram_account_ids))
 
   # Default least-privilege endpoint policies scoped to Organization ID (if set) or allowed accounts
-  endpoint_condition = var.organization_id != null ? {
-    StringEquals = {
-      "aws:PrincipalOrgID" = var.organization_id
-    }
-    } : {
-    StringEquals = {
-      "aws:PrincipalAccount" = local.allowed_account_ids
-    }
-  }
-
   default_endpoint_policies = {
-    sqs = jsonencode({
-      Version = "2012-10-17"
-      Statement = [
-        {
-          Sid       = "AllowAuthorizedSQSOperations"
-          Effect    = "Allow"
-          Principal = "*"
-          Action = [
-            "sqs:SendMessage",
-            "sqs:SendMessageBatch",
-            "sqs:ReceiveMessage",
-            "sqs:DeleteMessage",
-            "sqs:DeleteMessageBatch",
-            "sqs:ChangeMessageVisibility",
-            "sqs:GetQueueAttributes",
-            "sqs:GetQueueUrl",
-            "sqs:ListQueues"
-          ]
-          Resource  = "*"
-          Condition = local.endpoint_condition
-        }
-      ]
-    })
-    secretsmanager = jsonencode({
-      Version = "2012-10-17"
-      Statement = [
-        {
-          Sid       = "AllowAuthorizedSecretsManagerReads"
-          Effect    = "Allow"
-          Principal = "*"
-          Action = [
-            "secretsmanager:GetSecretValue",
-            "secretsmanager:DescribeSecret",
-            "secretsmanager:ListSecrets",
-            "secretsmanager:GetRandomPassword"
-          ]
-          Resource  = "*"
-          Condition = local.endpoint_condition
-        }
-      ]
-    })
+    sqs            = data.aws_iam_policy_document.sqs_endpoint.json
+    secretsmanager = data.aws_iam_policy_document.secretsmanager_endpoint.json
   }
 
   all_vpc_ids = merge(
@@ -279,7 +287,7 @@ module "route53_phz" {
 module "route53_profile" {
   source = "./modules/route53-profile"
 
-  name                          = "${local.name_prefix}-central-endpoints-profile"
+  name                          = "${local.name_prefix}-r53-profile"
   hosted_zone_arns              = module.route53_phz.zone_arns
   consumer_vpc_ids              = { for k, v in module.consumer_vpcs : k => v.vpc_id }
   ram_principals                = var.ram_principals
@@ -319,20 +327,25 @@ resource "aws_iam_role_policy" "workload_services" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid    = "AllowSQSAndSecretsManagerAccess"
+        Sid    = "AllowScopedSQSAccess"
         Effect = "Allow"
         Action = [
-          "sqs:ListQueues",
           "sqs:GetQueueUrl",
           "sqs:GetQueueAttributes",
           "sqs:SendMessage",
           "sqs:ReceiveMessage",
-          "sqs:DeleteMessage",
-          "secretsmanager:ListSecrets",
+          "sqs:DeleteMessage"
+        ]
+        Resource = "arn:aws:sqs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:${local.name_prefix}-*"
+      },
+      {
+        Sid    = "AllowScopedSecretsManagerRead"
+        Effect = "Allow"
+        Action = [
           "secretsmanager:DescribeSecret",
           "secretsmanager:GetSecretValue"
         ]
-        Resource = "*"
+        Resource = "arn:aws:secretsmanager:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:secret:${local.name_prefix}-*"
       }
     ]
   })

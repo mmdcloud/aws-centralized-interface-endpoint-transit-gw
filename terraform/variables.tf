@@ -145,7 +145,7 @@ variable "enable_vpc_flow_logs" {
 variable "flow_logs_retention_days" {
   type        = number
   description = "CloudWatch Log Group retention period (in days) for VPC Flow Logs"
-  default     = 30
+  default     = 365
 }
 
 variable "flow_logs_kms_key_id" {
