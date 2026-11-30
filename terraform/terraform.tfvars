@@ -32,7 +32,7 @@ consumer_vpcs = {
   }
 }
 
-# Centralized Interface Endpoints (SQS and Secrets Manager)
+# Centralized Interface Endpoints (SQS, Secrets Manager, and SSM Session Manager)
 interface_endpoints = {
   sqs = {
     service_name_suffix    = "sqs"
@@ -42,6 +42,21 @@ interface_endpoints = {
   secretsmanager = {
     service_name_suffix    = "secretsmanager"
     phz_domain_prefix      = "secretsmanager"
+    create_wildcard_record = false
+  }
+  ssm = {
+    service_name_suffix    = "ssm"
+    phz_domain_prefix      = "ssm"
+    create_wildcard_record = false
+  }
+  ssmmessages = {
+    service_name_suffix    = "ssmmessages"
+    phz_domain_prefix      = "ssmmessages"
+    create_wildcard_record = false
+  }
+  ec2messages = {
+    service_name_suffix    = "ec2messages"
+    phz_domain_prefix      = "ec2messages"
     create_wildcard_record = false
   }
 }

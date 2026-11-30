@@ -64,6 +64,103 @@ data "aws_iam_policy_document" "secretsmanager_endpoint" {
   }
 }
 
+data "aws_iam_policy_document" "ssm_endpoint" {
+  statement {
+    sid       = "AllowAuthorizedSSMOperations"
+    effect    = "Allow"
+    resources = ["*"]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["*"]
+    }
+
+    actions = [
+      "ssm:DescribeAssociation",
+      "ssm:DescribeDocument",
+      "ssm:DescribeInstanceInformation",
+      "ssm:DescribeSessions",
+      "ssm:GetConnectionStatus",
+      "ssm:GetDeployablePatchSnapshotForInstance",
+      "ssm:GetDocument",
+      "ssm:GetManifest",
+      "ssm:GetParameter",
+      "ssm:GetParameters",
+      "ssm:ListAssociations",
+      "ssm:ListInstanceAssociations",
+      "ssm:PutComplianceItems",
+      "ssm:PutConfigurePackageResult",
+      "ssm:PutInventory",
+      "ssm:ResumeSession",
+      "ssm:StartSession",
+      "ssm:TerminateSession",
+      "ssm:UpdateAssociationStatus",
+      "ssm:UpdateInstanceAssociationStatus",
+      "ssm:UpdateInstanceInformation",
+    ]
+
+    condition {
+      test     = "StringEquals"
+      variable = var.organization_id != null ? "aws:PrincipalOrgID" : "aws:PrincipalAccount"
+      values   = var.organization_id != null ? [var.organization_id] : local.allowed_account_ids
+    }
+  }
+}
+
+data "aws_iam_policy_document" "ssmmessages_endpoint" {
+  statement {
+    sid       = "AllowAuthorizedSSMMessagesOperations"
+    effect    = "Allow"
+    resources = ["*"]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["*"]
+    }
+
+    actions = [
+      "ssmmessages:CreateControlChannel",
+      "ssmmessages:CreateDataChannel",
+      "ssmmessages:OpenControlChannel",
+      "ssmmessages:OpenDataChannel",
+    ]
+
+    condition {
+      test     = "StringEquals"
+      variable = var.organization_id != null ? "aws:PrincipalOrgID" : "aws:PrincipalAccount"
+      values   = var.organization_id != null ? [var.organization_id] : local.allowed_account_ids
+    }
+  }
+}
+
+data "aws_iam_policy_document" "ec2messages_endpoint" {
+  statement {
+    sid       = "AllowAuthorizedEC2MessagesOperations"
+    effect    = "Allow"
+    resources = ["*"]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["*"]
+    }
+
+    actions = [
+      "ec2messages:AcknowledgeMessage",
+      "ec2messages:DeleteMessage",
+      "ec2messages:FailMessage",
+      "ec2messages:GetEndpoint",
+      "ec2messages:GetMessages",
+      "ec2messages:SendReply",
+    ]
+
+    condition {
+      test     = "StringEquals"
+      variable = var.organization_id != null ? "aws:PrincipalOrgID" : "aws:PrincipalAccount"
+      values   = var.organization_id != null ? [var.organization_id] : local.allowed_account_ids
+    }
+  }
+}
+
 locals {
   name_prefix = "${var.project_name}-${var.environment}"
 
@@ -79,6 +176,9 @@ locals {
   default_endpoint_policies = {
     sqs            = data.aws_iam_policy_document.sqs_endpoint.json
     secretsmanager = data.aws_iam_policy_document.secretsmanager_endpoint.json
+    ssm            = data.aws_iam_policy_document.ssm_endpoint.json
+    ssmmessages    = data.aws_iam_policy_document.ssmmessages_endpoint.json
+    ec2messages    = data.aws_iam_policy_document.ec2messages_endpoint.json
   }
 
   all_vpc_ids = merge(
@@ -349,6 +449,13 @@ resource "aws_iam_role_policy" "workload_services" {
       }
     ]
   })
+}
+
+resource "aws_iam_role_policy_attachment" "workload_ssm" {
+  count = var.enable_workload_instances ? 1 : 0
+
+  role       = aws_iam_role.workload[0].name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
 resource "aws_iam_instance_profile" "workload" {
