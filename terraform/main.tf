@@ -397,11 +397,12 @@ module "route53_profile" {
 # ==============================================================================
 # 9. Consumer Workload Instances (Optional representation of diagram workloads)
 # ==============================================================================
-resource "aws_iam_role" "workload" {
-  count = var.enable_workload_instances ? 1 : 0
+module "workload_iam" {
+  source = "./modules/iam"
+  count  = var.enable_workload_instances ? 1 : 0
 
-  name = "${local.name_prefix}-consumer-workload-role"
-
+  role_name        = "${local.name_prefix}-consumer-workload-role"
+  role_description = "IAM role for Consumer VPC workloads accessing centralized SQS, Secrets Manager, and SSM endpoints"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -415,14 +416,9 @@ resource "aws_iam_role" "workload" {
       }
     ]
   })
-}
 
-resource "aws_iam_role_policy" "workload_services" {
-  count = var.enable_workload_instances ? 1 : 0
-
-  name = "${local.name_prefix}-consumer-workload-policy"
-  role = aws_iam_role.workload[0].id
-
+  policy_name        = "${local.name_prefix}-consumer-workload-policy"
+  policy_description = "Scoped SQS and Secrets Manager permissions for Consumer VPC workloads"
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -449,20 +445,10 @@ resource "aws_iam_role_policy" "workload_services" {
       }
     ]
   })
-}
 
-resource "aws_iam_role_policy_attachment" "workload_ssm" {
-  count = var.enable_workload_instances ? 1 : 0
-
-  role       = aws_iam_role.workload[0].name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
-}
-
-resource "aws_iam_instance_profile" "workload" {
-  count = var.enable_workload_instances ? 1 : 0
-
-  name = "${local.name_prefix}-consumer-workload-profile"
-  role = aws_iam_role.workload[0].name
+  managed_policy_arns     = ["arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+  create_instance_profile = true
+  instance_profile_name   = "${local.name_prefix}-consumer-workload-profile"
 }
 
 module "workload_security_groups" {
@@ -496,7 +482,7 @@ module "consumer_workloads" {
   associate_public_ip_address = false
   subnet_id                   = module.consumer_vpcs[each.key].private_subnets[0]
   security_groups             = [module.workload_security_groups[each.key].id]
-  iam_instance_profile        = aws_iam_instance_profile.workload[0].name
+  iam_instance_profile        = module.workload_iam[0].instance_profile_name
 
   tags = {
     ConsumerVPC = each.key
